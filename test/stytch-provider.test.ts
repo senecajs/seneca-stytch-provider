@@ -1,7 +1,11 @@
 /* Copyright © 2022 Seneca Project Contributors, MIT License. */
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import * as Fs from 'fs'
 import * as Http from 'http'
+import * as Path from 'path'
 
 
 const Seneca = require('seneca')
@@ -10,7 +14,11 @@ const SenecaMsgTest = require('seneca-msg-test')
 import StytchProvider from '../src/stytch-provider'
 import StytchProviderDoc from '../src/StytchProvider-doc'
 
-const BasicMessages = require('./basic.messages.js')
+// npm test runs this file compiled, from dist-test/test. The fixture files
+// stay in test/.
+const TEST_DIR = Path.join(__dirname, '..', '..', 'test')
+
+const BasicMessages = require(Path.join(TEST_DIR, 'basic.messages.js'))
 
 
 // Live tests call the Stytch test environment. They need a Stytch project:
@@ -18,7 +26,7 @@ const BasicMessages = require('./basic.messages.js')
 // test/local-env.js, or the environment variables STYTCH_PROJECTID and
 // STYTCH_SECRET. Without them the same tests run against a local mock of
 // the Stytch API, and the env plugin gets dummy values.
-const LIVE = Fs.existsSync(__dirname + '/local-config.js') ||
+const LIVE = Fs.existsSync(TEST_DIR + '/local-config.js') ||
   (!!process.env.STYTCH_PROJECTID && !!process.env.STYTCH_SECRET)
 
 if (!LIVE) {
@@ -30,13 +38,13 @@ if (!LIVE) {
 
 let mock: MockStytchApi | null = null
 
-beforeAll(async () => {
+before(async () => {
   if (!LIVE) {
     mock = await makeMockStytchApi()
   }
 })
 
-afterAll(async () => {
+after(async () => {
   if (mock) {
     await mock.close()
   }
@@ -48,15 +56,15 @@ const stytchShared: any = {}
 describe('stytch-provider', () => {
 
   test('happy', async () => {
-    expect(StytchProvider).toBeDefined()
-    expect(StytchProviderDoc).toBeDefined()
+    assert.notEqual(StytchProvider, undefined)
+    assert.notEqual(StytchProviderDoc, undefined)
 
     const seneca = await makeSeneca()
     let sdk = seneca.export('StytchProvider/sdk')()
-    expect(sdk).toBeDefined()
+    assert.notEqual(sdk, undefined)
 
-    expect(await seneca.post('sys:provider,provider:stytch,get:info'))
-      .toMatchObject({
+    assert.partialDeepStrictEqual(
+      await seneca.post('sys:provider,provider:stytch,get:info'), {
         ok: true,
         name: 'stytch',
       })
@@ -78,11 +86,11 @@ describe('stytch-provider', () => {
     let user = await seneca.entity('provider/stytch/user')
     // user.user = { email:  'alice@example.com' }
     let save = await user.save$({ user: { email: 'alice@example.com' } })
-    expect(save.id).toBeDefined()
+    assert.notEqual(save.id, undefined)
     stytchShared.user_id = save.id
 
     if (mock) {
-      expect(mock.calls[mock.calls.length - 1]).toEqual({
+      assert.deepEqual(mock.calls[mock.calls.length - 1], {
         method: 'POST',
         url: '/v1/users',
         auth: 'Basic ' + Buffer.from(
@@ -102,13 +110,13 @@ describe('stytch-provider', () => {
     let name = "Alice"
 
     let user_loaded = await seneca.entity('provider/stytch/user').load$(id)
-    expect(user_loaded.id).toEqual(id)
+    assert.equal(user_loaded.id, id)
 
     // user.user = { name: { first_name: name } }
     let save = await user_loaded.data$({ user: { name: { first_name: name } } }).save$()
 
-    expect(save.id).toBeDefined()
-    expect(save.user.name.first_name).toEqual(name)
+    assert.notEqual(save.id, undefined)
+    assert.equal(save.user.name.first_name, name)
 
     await seneca.close()
   })
@@ -120,11 +128,11 @@ describe('stytch-provider', () => {
 
     const list =
       await seneca.entity('provider/stytch/session').list$({ user_id: id, })
-    expect(Array.isArray(list)).toBeTruthy()
+    assert.ok(Array.isArray(list))
 
     if (mock) {
-      expect(list.length).toEqual(1)
-      expect(list[0].user_id).toEqual(id)
+      assert.equal(list.length, 1)
+      assert.equal(list[0].user_id, id)
     }
 
     await seneca.close()
@@ -135,7 +143,7 @@ describe('stytch-provider', () => {
     const seneca = await makeSeneca()
 
     const list = await seneca.entity("provider/stytch/user").list$({ limit: 10 })
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
     await seneca.close()
   })
@@ -147,11 +155,11 @@ describe('stytch-provider', () => {
 
     let remove = await seneca.entity('provider/stytch/user').remove$(id)
 
-    expect(remove.status_code >= 200 && remove.status_code < 300).toBeTruthy()
-    expect(remove.id).toBeDefined()
+    assert.ok(remove.status_code >= 200 && remove.status_code < 300)
+    assert.notEqual(remove.id, undefined)
 
     if (mock) {
-      expect(mock.users.has(id)).toBeFalsy()
+      assert.equal(mock.users.has(id), false)
     }
 
     await seneca.close()
@@ -166,7 +174,7 @@ async function makeSeneca() {
     .use('@seneca/entity')
     .use('@seneca/env', {
       // debug: true,
-      file: [__dirname + '/local-env.js;?'],
+      file: [TEST_DIR + '/local-env.js;?'],
       var: {
         $STYTCH_PROJECTID: String,
         $STYTCH_SECRET: String,

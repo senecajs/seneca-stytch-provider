@@ -112,3 +112,6 @@ test/local-env.js
 
 *.swp
 
+
+# Tests compiled by npm test (tsc -p test).
+dist-test/
